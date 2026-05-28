@@ -4,9 +4,11 @@
 #include "av_helpers.h"
 
 #include <atomic>
+#include <cstdio>
 #include <deque>
 #include <filesystem>
-#include <format>
+
+
 #include <functional>
 #include <iostream>
 #include <mutex>
@@ -49,23 +51,33 @@ struct AvWrapperLog {
 	std::function<void(const char *)> _error = [](const char *st) { std::cerr << st << std::endl; };
 
 	template <typename... Args>
-	void verbose(const std::format_string<Args...> str, Args &&...args) const {
-		_verbose(std::format(str, std::forward<Args>(args)...).c_str());
+	void verbose(const char *format, Args &&...args) const {
+		char buffer[1024];
+		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
+		_verbose(buffer);
+
 	}
 
 	template <typename... Args>
-	void info(const std::format_string<Args...> str, Args &&...args) const {
-		_info(std::format(str, std::forward<Args>(args)...).c_str());
+	void info(const char *format, Args &&...args) const {
+
+		char buffer[1024];
+		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
+		_info(buffer);
 	}
 
 	template <typename... Args>
-	void warn(const std::format_string<Args...> str, Args &&...args) const {
-		_warn(std::format(str, std::forward<Args>(args)...).c_str());
+	void warn(const char *format, Args &&...args) const {
+		char buffer[1024];
+		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
+		_warn(buffer);
 	}
 
 	template <typename... Args>
-	void error(const std::format_string<Args...> str, Args &&...args) const {
-		_error(std::format(str, std::forward<Args>(args)...).c_str());
+	void error(const char *format, Args &&...args) const {
+		char buffer[1024];
+		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
+		_error(buffer);
 	}
 };
 
