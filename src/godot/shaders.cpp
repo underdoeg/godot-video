@@ -1,7 +1,6 @@
 //
 // Created by phwhitfield on 18.08.25.
 //
-#include <format>
 
 #include "shaders.h"
 
