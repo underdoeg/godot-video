@@ -79,8 +79,9 @@ std::chrono::milliseconds av_get_frame_millis_ptr(const AvFramePtr &frame, const
 std::string av_thumbnail_path(const std::string &video_path) {
 	const auto tmp_path = std::filesystem::temp_directory_path() / std::filesystem::path(video_path).filename().replace_extension("jpg");
 	printf("create thumbnail of %s at %s\n", video_path.c_str(), tmp_path.string().c_str());
-	const std::string cmd = std::format("ffmpeg -i {} -vf \"thumbnail\" -frames:v 1 {} -y -loglevel error", video_path, tmp_path.string());
-	std::system(cmd.c_str());
+	char cmd[2048];
+	snprintf(cmd, sizeof(cmd), "ffmpeg -i %s -vf \"thumbnail\" -frames:v 1 %s -y -loglevel error", video_path.c_str(), tmp_path.string().c_str());
+	std::system(cmd);
 	return tmp_path.string();
 }
 
