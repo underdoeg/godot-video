@@ -16,6 +16,24 @@ struct ShaderCacheEntry {
 
 static std::map<String, ShaderCacheEntry> shader_cache;
 
+// YUV -> RGB conversion, set per video from its color space / range (see av_color.h)
+static const char *YUV_TO_RGB_GLSL = R"(
+		layout(push_constant, std430) uniform ColorParams {
+			vec4 r;
+			vec4 g;
+			vec4 b;
+			vec4 offset;
+		} color_params;
+
+		vec3 yuv_to_rgb(float y, float u, float v) {
+			vec3 c = vec3(y, u, v) - color_params.offset.xyz;
+			return vec3(
+				dot(color_params.r.xyz, c),
+				dot(color_params.g.xyz, c),
+				dot(color_params.b.xyz, c));
+		}
+)";
+
 RID compile_shader(RenderingDevice *rd, const String &glsl, const String &name) {
 	if (shader_cache.contains(name)) {
 		auto &entry = shader_cache.at(name);
@@ -60,6 +78,7 @@ RID yuv420(RenderingDevice *rd, Vector2i size) {
 
 		// Invocations in the (x, y, z) dimension
 		layout(local_size_x = 4, local_size_y = 4, local_size_z = 1) in;
+	)" + String(YUV_TO_RGB_GLSL) + R"(
 
 		// A binding to the buffer we create in our script
 		//layout(set = 0, binding = 0, std430) restrict buffer Y {
@@ -86,12 +105,7 @@ RID yuv420(RenderingDevice *rd, Vector2i size) {
 			//float u = texture(U, uv).g;
 			//float v = texture(V, uv).b;
 
-			mat3 color_matrix = mat3(
-                1,   0,       1.402,
-                1,  -0.344,  -0.714,
-                1,   1.772,   0);
-
-			vec3 rgb = vec3(y,u-.5,v-.5) * color_matrix;
+			vec3 rgb = yuv_to_rgb(y, u, v);
 			//vec3 rgb = vec3(y,u,v);
 			//imageStore(result, texel, vec4(y, u, v, 1));
 			imageStore(result, texel, vec4(rgb, 1));
@@ -131,6 +145,7 @@ RID yuv420p10le(RenderingDevice *rd, Vector2i size) {
 
 		// Invocations in the (x, y, z) dimension
 		layout(local_size_x = 4, local_size_y = 4, local_size_z = 1) in;
+	)" + String(YUV_TO_RGB_GLSL) + R"(
 
 		layout (set=0, binding=0, rgba8) uniform image2D result;
 		layout (set=0, binding=1, r8ui) readonly uniform uimage2D Y;
@@ -163,14 +178,7 @@ RID yuv420p10le(RenderingDevice *rd, Vector2i size) {
 			uint v2 = imageLoad(V, ivec2(texel_v.x*2+1, texel_v.y)).r;
 			float v = bit_convert(v1, v2);
 
-
-			mat3 color_matrix = mat3(
-				1,   0,       1.402,
-				1,  -0.344,  -0.714,
-				1,   1.772,   0
-			);
-
-			vec3 rgb = vec3(y,u-.5,v-.5) * color_matrix;
+			vec3 rgb = yuv_to_rgb(y, u, v);
 			//vec3 rgb = vec3(y, y, y);
 			imageStore(result, texel, vec4(rgb, 1));
 		}
@@ -196,6 +204,7 @@ RID nv12(RenderingDevice *rd, Vector2i size) {
 
 		// Invocations in the (x, y, z) dimension
 		layout(local_size_x = 4, local_size_y = 4, local_size_z = 1) in;
+	)" + String(YUV_TO_RGB_GLSL) + R"(
 
 		layout (set=0, binding=0, rgba8) uniform image2D result;
 		layout (set=0, binding=1, r8) readonly uniform image2D Y;
@@ -232,22 +241,7 @@ RID nv12(RenderingDevice *rd, Vector2i size) {
 			//float u = texture(U, uv).g;
 			//float v = texture(V, uv).b;
 
-			//mat3 color_matrix = mat3(
-			//	1,   0,       1.403,
-			//	1,  -0.344,  -0.714,
-			//	1,   1.770,   0
-			//);
-
-			mat3 color_matrix = mat3(
-                1,   0,       1.13983,
-                1,  -0.39465,  -0.58060,
-                1,   2.03211,   0);
-
-			//float r = y + 1.13983 * v;
-			//float g = y - 0.39465 * u - 0.58060 * v;
-			//float b = y + 2.03211  * u;
-
-			vec3 rgb = vec3(y,u-.5,v-.5) * color_matrix;
+			vec3 rgb = yuv_to_rgb(y, u, v);
 			//vec3 rgb = vec3(y,y,y);
 			//vec3 rgb = vec3(0, 1, 0);
 			imageStore(result, texel, vec4(rgb, 1));
@@ -271,6 +265,7 @@ godot::RID p010le(godot::RenderingDevice *rd, godot::Vector2i size) {
 
 		// Invocations in the (x, y, z) dimension
 		layout(local_size_x = 4, local_size_y = 4, local_size_z = 1) in;
+	)" + String(YUV_TO_RGB_GLSL) + R"(
 
 		layout (set=0, binding=0, rgba8) uniform image2D result;
 		layout (set=0, binding=1, r16) readonly uniform image2D Y;
@@ -293,14 +288,7 @@ godot::RID p010le(godot::RenderingDevice *rd, godot::Vector2i size) {
 			float u = imageLoad(UV, texel_u).r;
 			float v = imageLoad(UV, texel_v).r;
 
-
-			mat3 color_matrix = mat3(
-				1,   0,       1.402,
-				1,  -0.344,  -0.714,
-				1,   1.772,   0
-			);
-
-			vec3 rgb = vec3(y,u-.5,v-.5) * color_matrix;
+			vec3 rgb = yuv_to_rgb(y, u, v);
 			imageStore(result, texel, vec4(rgb, 1));
 		}
 	)";
@@ -321,6 +309,7 @@ godot::RID p016le(godot::RenderingDevice *rd, godot::Vector2i size) {
 
 		// Invocations in the (x, y, z) dimension
 		layout(local_size_x = 4, local_size_y = 4, local_size_z = 1) in;
+	)" + String(YUV_TO_RGB_GLSL) + R"(
 
 		layout (set=0, binding=0, rgba8) uniform image2D result;
 		layout (set=0, binding=1, r16) readonly uniform image2D Y;
@@ -351,14 +340,7 @@ godot::RID p016le(godot::RenderingDevice *rd, godot::Vector2i size) {
 			float u = imageLoad(UV, texel_u).r;
 			float v = imageLoad(UV, texel_v).r;
 
-
-			mat3 color_matrix = mat3(
-				1,   0,       1.402,
-				1,  -0.344,  -0.714,
-				1,   1.772,   0
-			);
-
-			vec3 rgb = vec3(y,u-.5,v-.5) * color_matrix;
+			vec3 rgb = yuv_to_rgb(y, u, v);
 			//vec3 rgb = vec3(y, y, y);
 			imageStore(result, texel, vec4(rgb, 1));
 		}
