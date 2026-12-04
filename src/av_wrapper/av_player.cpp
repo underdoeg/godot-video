@@ -536,7 +536,7 @@ bool AvPlayer::video_frame_received(const AvFramePtr &frame) {
 	video_frames.push_back({ frame,
 			millis,
 			frame_type,
-			video_codec->colorspace });
+			av_get_color_info(frame.get(), video_codec.get()) });
 	return frame_needs_emit(video_frames.back());
 }
 
