@@ -72,3 +72,6 @@ CMakeUserPresets.json
 /demo/addons/gav/*.uid
 /demo/addons/gav/*/
 demo/exports/*
+
+build-system/
+build-ubuntu-24.04/

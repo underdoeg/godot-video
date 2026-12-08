@@ -1,6 +1,7 @@
 #pragma once
 
 #include "av_codecs.h"
+#include "av_color.h"
 #include "av_helpers.h"
 
 #include <atomic>
@@ -95,7 +96,7 @@ struct AvBaseFrame {
 
 struct AvVideoFrame : AvBaseFrame {
 	AvVideoFrameType type = UNKNOWN;
-	AVColorSpace color_space = AVCOL_SPC_UNSPECIFIED;
+	AvColorInfo color{};
 	[[nodiscard]] AvVideoFrame copy(const AvFramePtr &av_frame = av_frame_ptr()) const;
 };
 

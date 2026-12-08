@@ -1,4 +1,5 @@
 #pragma once
+#include "av_wrapper/av_color.h"
 #include "av_wrapper/av_player.h"
 #include "gav_log.h"
 #include "godot_cpp/classes/rendering_device.hpp"
@@ -16,6 +17,11 @@ class GAVTexture {
 
 	AVPixelFormat pipeline_format = AV_PIX_FMT_NONE;
 
+	// color conversion parameters, only recomputed when the frame's color description changes
+	AvColorInfo color_info_source{};
+	AVPixelFormat color_params_format = AV_PIX_FMT_NONE;
+	godot::PackedByteArray color_params_bytes;
+
 	AvPlaneInfos plane_infos{};
 	std::vector<godot::RID> plane_textures;
 	AvVideoInfo info{};
@@ -26,7 +32,8 @@ class GAVTexture {
 
 	godot::Ref<godot::Texture2DRD> texture;
 
-	bool setup_pipeline(AVPixelFormat pixel_format, AVColorSpace color_space = AVCOL_SPC_UNSPECIFIED);
+	bool setup_pipeline(AVPixelFormat pixel_format);
+	void update_color_params(AVPixelFormat pixel_format, const AvColorInfo &color);
 	void run_conversion_shader() const;
 	void update_from_sw(const AvVideoFrame &frame);
 	void update_from_vk(const AvVideoFrame &frame);

@@ -129,7 +129,7 @@ void GAVTexture::set_transparent() const {
 	conversion_rd->texture_update(texture_rid, 0, pixels);
 }
 
-bool GAVTexture::setup_pipeline(AVPixelFormat pixel_format, AVColorSpace color_space) {
+bool GAVTexture::setup_pipeline(AVPixelFormat pixel_format) {
 	if (pixel_format == AV_PIX_FMT_NONE) {
 		log.error("invalid pixel format requested");
 		return false;
@@ -150,26 +150,6 @@ bool GAVTexture::setup_pipeline(AVPixelFormat pixel_format, AVColorSpace color_s
 	plane_infos = av_get_plane_infos(pixel_format, info.width, info.height);
 
 	log.info("setup pipeline for pixel format: ", av_get_pix_fmt_name(pixel_format));
-
-	// TODO handle color space
-	auto col_space = color_space;
-
-	// taken from https://github.com/Themaister/Granite/blob/master/video/ffmpeg_decode.cpp#L777
-	if (col_space == AVCOL_SPC_UNSPECIFIED) {
-		// The common case is when we have an unspecified color space.
-		// We have to deduce the color space based on resolution since NTSC, PAL, HD and UHD all
-		// have different conversions.
-		if (info.height < 625)
-			col_space = AVCOL_SPC_SMPTE170M; // 525 line NTSC
-		else if (info.height < 720)
-			col_space = AVCOL_SPC_BT470BG; // 625 line PAL
-		else if (info.height < 2160)
-			col_space = AVCOL_SPC_BT709; // BT709 HD
-		else
-			col_space = AVCOL_SPC_BT2020_NCL; // UHD
-	}
-
-	log.verbose("color space: ", av_color_space_name(col_space));
 
 	for (const auto &plane : plane_infos) {
 		auto tex_format = RenderingDevice::DATA_FORMAT_R8_UNORM;
@@ -261,6 +241,24 @@ bool GAVTexture::setup_pipeline(AVPixelFormat pixel_format, AVColorSpace color_s
 	return true;
 }
 
+void GAVTexture::update_color_params(AVPixelFormat pixel_format, const AvColorInfo &color) {
+	// cheap check per frame, the actual work only happens when the stream's color description changes
+	if (pixel_format == color_params_format && color == color_info_source) {
+		return;
+	}
+	color_params_format = pixel_format;
+	color_info_source = color;
+
+	const auto resolved = av_resolve_color_info(color, info.width, info.height);
+	const auto params = av_yuv_to_rgb_params(resolved, pixel_format);
+
+	color_params_bytes.resize(sizeof(params));
+	memcpy(color_params_bytes.ptrw(), &params, sizeof(params));
+
+	log.info("color conversion: ", av_get_pix_fmt_name(pixel_format),
+			" signalled [", color.to_string().c_str(), "] -> using [", resolved.to_string().c_str(), "]");
+}
+
 void GAVTexture::run_conversion_shader() const {
 	MEASURE;
 	if (!conversion_shader.is_valid()) {
@@ -275,12 +273,17 @@ void GAVTexture::run_conversion_shader() const {
 		UtilityFunctions::printerr("Conversion pipeline is invalid");
 		return;
 	}
+	if (color_params_bytes.is_empty()) {
+		UtilityFunctions::printerr("Color conversion parameters are not set");
+		return;
+	}
 
 	// if (!test_copy) {
 	// calculate invocation size
 	auto compute = conversion_rd->compute_list_begin();
 	conversion_rd->compute_list_bind_compute_pipeline(compute, conversion_pipeline);
 	conversion_rd->compute_list_bind_uniform_set(compute, conversion_shader_uniform_set, 0);
+	conversion_rd->compute_list_set_push_constant(compute, color_params_bytes, color_params_bytes.size());
 	conversion_rd->compute_list_dispatch(compute, std::floor(info.width / 4), std::floor(info.height / 4), 1);
 	conversion_rd->compute_list_end();
 	if (conversion_rd != RenderingServer::get_singleton()->get_rendering_device()) {
@@ -330,6 +333,7 @@ void GAVTexture::update_from_vk(const AvVideoFrame &frame) {
 		UtilityFunctions::printerr("failed to setup render pipeline");
 		return;
 	}
+	update_color_params(frames->sw_format, frame.color);
 	auto *vk_frames_ctx = static_cast<AVVulkanFramesContext *>(frames->hwctx);
 
 	auto vk_queue = reinterpret_cast<VkQueue>(rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_COMMAND_QUEUE, {}, 0));
@@ -508,10 +512,11 @@ void GAVTexture::update(const AvVideoFrame &frame) {
 
 void GAVTexture::update_from_sw(const AvVideoFrame &frame) {
 	auto pixel_format = static_cast<AVPixelFormat>(frame.frame->format);
-	if (!setup_pipeline(pixel_format, frame.color_space)) {
+	if (!setup_pipeline(pixel_format)) {
 		log.error("failed to setup conversion pipeline");
 		return;
 	}
+	update_color_params(pixel_format, frame.color);
 
 	if (buffers.size() != plane_infos.size())
 		buffers.resize(plane_infos.size());
