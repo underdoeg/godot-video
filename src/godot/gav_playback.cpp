@@ -249,13 +249,19 @@ void convert_audio_samples(ltcsnd_sample_t *outbuffer, uint8_t **inbuffer, uint3
 }
 
 void GAVPlayback::on_audio_frame(const AvAudioFrame &frame) {
-	if (timecode_enabled)
-		return;
 	audio_buffer.resize(frame.byte_size / sizeof(float));
 	memcpy(audio_buffer.ptrw(), frame.frame->data[0], frame.byte_size);
-	int samples_sent = 0;
-	while (samples_sent < frame.frame->nb_samples) {
-		samples_sent += mix_audio(frame.frame->nb_samples, audio_buffer, samples_sent);
+	const int channels = frame.frame->ch_layout.nb_channels;
+	const int total = frame.frame->nb_samples;
+	int sent = 0;
+	while (sent < total) {
+		// offset indexes the interleaved buffer, so it's in samples, not frames
+		const int mixed = mix_audio(total - sent, audio_buffer, sent * channels);
+		if (mixed <= 0) {
+			log.verbose("audio buffer full, dropped ", total - sent, " frames");
+			break;
+		}
+		sent += mixed;
 	}
 }
 
@@ -271,6 +277,7 @@ void GAVPlayback::_stop() {
 	// }
 	av->stop();
 }
+
 void GAVPlayback::_play() {
 	if (!av)
 		return;
