@@ -1,5 +1,5 @@
 # Using the same minimum as the godot-cpp project
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.14)
 
 include(FetchContent)
 include(ExternalProject)

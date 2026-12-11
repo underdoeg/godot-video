@@ -47,8 +47,8 @@ ANV_VIDEO_DECODE=1 ./godot.linuxbsd.editor.x86_64 --main-pack something.pck
 # mkdir build-android
 # cmake -DBUILD_ANDROID=ON ..
 # cmake --build . --target godot-video-android
-cd android
-gradle assemble
+cd android-plugin
+./gradlew assemble
 ```
 
 ## Notes

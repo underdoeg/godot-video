@@ -309,7 +309,7 @@ AvCodecContextPtr AvPlayer::create_video_codec_context() {
 				decoder_name = "hevc_mediacodec";
 				break;
 			default:
-				log.warn("format(%d) not support hw decoded {}", avcodec_get_name(codec->codec_id));
+				log.warn("format not support hw decoded {}", avcodec_get_name(codec->codec_id));
 		}
 
 		const AVCodec *media_codec = avcodec_find_decoder_by_name(decoder_name.c_str());

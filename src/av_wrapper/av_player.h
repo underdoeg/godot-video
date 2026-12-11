@@ -4,11 +4,14 @@
 #include "av_color.h"
 #include "av_helpers.h"
 
+#include <array>
 #include <atomic>
-#include <cstdio>
 #include <deque>
 #include <filesystem>
 #include <optional>
+#include <sstream>
+#include <string>
+#include <type_traits>
 
 #include <functional>
 #include <iostream>
@@ -50,35 +53,57 @@ struct AvWrapperLog {
 	std::function<void(const char *)> _info = [](const char *st) { std::cout << st << std::endl; };
 	std::function<void(const char *)> _warn = [](const char *st) { std::cout << st << std::endl; };
 	std::function<void(const char *)> _error = [](const char *st) { std::cerr << st << std::endl; };
+	template <typename T>
+	static std::string format_argument(T &&arg) {
+		std::ostringstream stream;
+		using ValueType = std::remove_cvref_t<T>;
+		if constexpr (std::is_enum_v<ValueType>) {
+			stream << static_cast<std::underlying_type_t<ValueType>>(arg);
+		} else {
+			stream << std::forward<T>(arg);
+		}
+		return stream.str();
+	}
+
+	template <typename... Args>
+	static std::string format_message(const char *format, Args &&...args) {
+		const std::array<std::string, sizeof...(Args)> values{ format_argument(std::forward<Args>(args))... };
+		std::string message;
+		auto value_index = std::size_t{ 0 };
+		for (auto current = format; *current; ++current) {
+			if (*current == '{' && current[1] == '}' && value_index < values.size()) {
+				message += values[value_index++];
+				++current;
+			} else {
+				message += *current;
+			}
+		}
+		return message;
+	}
 
 	template <typename... Args>
 	void verbose(const char *format, Args &&...args) const {
-		char buffer[1024];
-		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
-		_verbose(buffer);
+		const auto message = format_message(format, std::forward<Args>(args)...);
+		_verbose(message.c_str());
 
 	}
 
 	template <typename... Args>
 	void info(const char *format, Args &&...args) const {
-
-		char buffer[1024];
-		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
-		_info(buffer);
+		const auto message = format_message(format, std::forward<Args>(args)...);
+		_info(message.c_str());
 	}
 
 	template <typename... Args>
 	void warn(const char *format, Args &&...args) const {
-		char buffer[1024];
-		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
-		_warn(buffer);
+		const auto message = format_message(format, std::forward<Args>(args)...);
+		_warn(message.c_str());
 	}
 
 	template <typename... Args>
 	void error(const char *format, Args &&...args) const {
-		char buffer[1024];
-		std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
-		_error(buffer);
+		const auto message = format_message(format, std::forward<Args>(args)...);
+		_error(message.c_str());
 	}
 };
 
