@@ -42,12 +42,10 @@ ANV_VIDEO_DECODE=1 ./godot.linuxbsd.editor.x86_64 --main-pack something.pck
 ```
 
 ### Build for android
-** needs prebuilt static androif ffmpeg libs in android ffmpeg (eg see https://github.com/Javernaut/ffmpeg-android-maker) **
+** needs prebuilt static android ffmpeg libs in android ffmpeg (eg see https://github.com/Javernaut/ffmpeg-android-maker) in android-plugin/libs/ffmpeg **
 ```
-# mkdir build-android
-# cmake -DBUILD_ANDROID=ON ..
-# cmake --build . --target godot-video-android
 cd android-plugin
+# Requires JDK 17; the Gradle daemon is configured to use it.
 ./gradlew assemble
 ```
 

@@ -19,19 +19,25 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vk_proc_addr(
 	// return vkGetInstanceProcAddr(instance, pName);
 }
 bool av_vk_video_supported(godot::RenderingDevice *rd) {
-	return false;
-	static int check = -1;
-	if (check != -1) {
-		return check > 0;
+	if (!rd) {
+		rd = RenderingServer::get_singleton()->get_rendering_device();
 	}
-	auto v = reinterpret_cast<VkInstance>(rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_TOPMOST_OBJECT, {}, 0));
-	PFN_vkVoidFunction function = vk_proc_addr(v, "vkCreateVideoSessionKHR");
-	if (!function) {
-		check = 0;
+	if (!rd) {
 		return false;
 	}
-	check = 1;
-	return true;
+
+	auto instance = reinterpret_cast<VkInstance>(rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_TOPMOST_OBJECT, {}, 0));
+	auto device = reinterpret_cast<VkDevice>(rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_LOGICAL_DEVICE, {}, 0));
+	if (instance == VK_NULL_HANDLE || device == VK_NULL_HANDLE) {
+		return false;
+	}
+
+	auto get_device_proc_addr = reinterpret_cast<PFN_vkGetDeviceProcAddr>(vk_proc_addr(instance, "vkGetDeviceProcAddr"));
+	if (!get_device_proc_addr) {
+		return false;
+	}
+	return get_device_proc_addr(device, "vkCreateVideoSessionKHR") != nullptr &&
+			get_device_proc_addr(device, "vkCmdDecodeVideoKHR") != nullptr;
 }
 
 bool av_vk_ctx_setup(AVVulkanDeviceContext *ctx, godot::RenderingDevice *rd) {
@@ -275,6 +281,9 @@ AVBufferRef *av_vk_create_device(RenderingDevice *rd) {
 	if (!rd) {
 		rd = RenderingServer::get_singleton()->get_rendering_device();
 	}
+	if (!av_vk_video_supported(rd)) {
+		return nullptr;
+	}
 	static AVBufferRef *hw_dev = nullptr;
 	if (hw_dev) {
 		UtilityFunctions::print("Return already created vk device");
@@ -282,17 +291,25 @@ AVBufferRef *av_vk_create_device(RenderingDevice *rd) {
 	}
 
 	auto device_type = AV_HWDEVICE_TYPE_VULKAN;
-	hw_dev = av_hwdevice_ctx_alloc(device_type);
-	auto hw_ctx = reinterpret_cast<AVHWDeviceContext *>(hw_dev->data);
+	auto new_hw_dev = av_hwdevice_ctx_alloc(device_type);
+	if (!new_hw_dev) {
+		return nullptr;
+	}
+	auto hw_ctx = reinterpret_cast<AVHWDeviceContext *>(new_hw_dev->data);
 	auto *vk = static_cast<AVVulkanDeviceContext *>(hw_ctx->hwctx);
 
-	av_vk_ctx_setup(vk, rd);
+	if (!av_vk_ctx_setup(vk, rd)) {
+		av_buffer_unref(&new_hw_dev);
+		return nullptr;
+	}
 	// TODO free the hwdevice and general cleanup
-	if (av_hwdevice_ctx_init(hw_dev) >= 0) {
+	if (av_hwdevice_ctx_init(new_hw_dev) >= 0) {
+		hw_dev = new_hw_dev;
 		UtilityFunctions::print("Created custom Vulkan FFmpeg HW device.");
 		return hw_dev;
 	}
 
+	av_buffer_unref(&new_hw_dev);
 	UtilityFunctions::printerr("Failed to create Vulkan FFmpeg HW device.");
 	return nullptr;
 }

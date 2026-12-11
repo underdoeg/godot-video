@@ -270,6 +270,10 @@ message("FFMPEG will be installed into ${FFMPEG_INSTALL}")
 #set_target_properties(ForexConnect PROPERTIES IMPORTED_LOCATION ${FXCM_LIB_DIR}/libForexConnect.so)
 
 ## godot-cpp
+if (NOT DEFINED GODOTCPP_API_VERSION OR GODOTCPP_API_VERSION STREQUAL "")
+    set(GODOTCPP_API_VERSION "4.7" CACHE STRING "Godot API version to target" FORCE)
+endif ()
+
 FetchContent_Declare(
         godot-cpp
         GIT_REPOSITORY https://github.com/godotengine/godot-cpp.git

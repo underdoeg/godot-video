@@ -24,7 +24,7 @@ class GavPlugin(godot: Godot) : GodotPlugin(godot) {
 
 	override fun getPluginName() = BuildConfig.GODOT_PLUGIN_NAME
 
-	override fun getPluginGDExtensionLibrariesPaths() = setOf("${BuildConfig.GODOT_PLUGIN_NAME}.gdextension")
+	override fun getPluginGDExtensionLibrariesPaths() = setOf("res://addons/${BuildConfig.GODOT_PLUGIN_NAME}/plugin.gdextension")
 
 
 }

@@ -24,8 +24,10 @@ class AndroidExportPlugin extends EditorExportPlugin:
 
 	func _get_android_libraries(platform, debug):
 		if debug:
+			print("adding GAV plugin: ", _plugin_name + "/android/" + _plugin_name + "-debug.aar")
 			return PackedStringArray([_plugin_name + "/android/" + _plugin_name + "-debug.aar"])
 		else:
+			print("adding GAV plugin: ", _plugin_name + "/android/" + _plugin_name + "-release.aar")
 			return PackedStringArray([_plugin_name + "/android/" + _plugin_name + "-release.aar"])
 
 	func _get_name():

@@ -6,11 +6,13 @@
 
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <deque>
 #include <filesystem>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #include <functional>
@@ -55,14 +57,33 @@ struct AvWrapperLog {
 	std::function<void(const char *)> _error = [](const char *st) { std::cerr << st << std::endl; };
 	template <typename T>
 	static std::string format_argument(T &&arg) {
-		std::ostringstream stream;
 		using ValueType = std::remove_cvref_t<T>;
 		if constexpr (std::is_enum_v<ValueType>) {
-			stream << static_cast<std::underlying_type_t<ValueType>>(arg);
+			return format_argument(static_cast<std::underlying_type_t<ValueType>>(arg));
+		} else if constexpr (std::is_pointer_v<ValueType> && std::is_same_v<std::remove_cv_t<std::remove_pointer_t<ValueType>>, char>) {
+			return arg ? std::string(arg) : std::string{};
+		} else if constexpr (std::is_convertible_v<T, std::string_view>) {
+			return std::string(std::string_view(std::forward<T>(arg)));
+		} else if constexpr (std::is_same_v<ValueType, bool>) {
+			return arg ? "1" : "0";
+		} else if constexpr (std::is_same_v<ValueType, char> ||
+				std::is_same_v<ValueType, signed char> || std::is_same_v<ValueType, unsigned char>) {
+			return std::string(1, static_cast<char>(arg));
+		} else if constexpr (std::is_integral_v<ValueType> || std::is_floating_point_v<ValueType>) {
+			std::array<char, 64> buffer{};
+			const auto result = [&]() {
+				if constexpr (std::is_floating_point_v<ValueType>) {
+					return std::to_chars(buffer.data(), buffer.data() + buffer.size(), arg, std::chars_format::general, 6);
+				} else {
+					return std::to_chars(buffer.data(), buffer.data() + buffer.size(), arg);
+				}
+			}();
+			return result.ec == std::errc{} ? std::string(buffer.data(), result.ptr) : std::string{};
 		} else {
+			std::ostringstream stream;
 			stream << std::forward<T>(arg);
+			return stream.str();
 		}
-		return stream.str();
 	}
 
 	template <typename... Args>
@@ -134,6 +155,7 @@ struct AvWrapperOutputSettings {
 	bool video_hw_enabled = true;
 	AVHWDeviceType video_hw_type = AV_HWDEVICE_TYPE_NONE;
 	AVBufferRef *video_hw_device = nullptr;
+	bool video_hw_device_required = false;
 
 	int frame_buffer_size = 10;
 	AVSampleFormat audio_sample_fmt = AV_SAMPLE_FMT_FLT;

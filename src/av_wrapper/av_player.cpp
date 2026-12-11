@@ -9,6 +9,7 @@
 #include "godot_cpp/classes/display_server.hpp"
 #include "godot_cpp/variant/utility_functions.hpp"
 
+#include <cstdio>
 #include <thread>
 
 #include <map>
@@ -125,9 +126,16 @@ static void av_log_callback(void *ptr, int level, const char *fmt, va_list vargs
 	if (level > AV_LOG_WARNING)
 		return;
 	const auto size = 1024;
-	static char output_buffer[size];
-	if (auto count = snprintf(output_buffer, size, fmt, vargs)) {
-		output_buffer[count - 1] = '\0';
+	char output_buffer[size];
+	va_list args;
+	va_copy(args, vargs);
+	const auto count = std::vsnprintf(output_buffer, size, fmt, args);
+	va_end(args);
+	if (count > 0) {
+		const auto output_length = std::min(count, size - 1);
+		if (output_buffer[output_length - 1] == '\n') {
+			output_buffer[output_length - 1] = '\0';
+		}
 		godot::UtilityFunctions::printerr(output_buffer);
 	}
 }
@@ -359,6 +367,11 @@ AvCodecContextPtr AvPlayer::create_video_codec_context() {
 		AVBufferRef *hw_device = output_settings.video_hw_device;
 		auto create_hw_device = [&](const AVCodecHWConfig *conf) {
 			log.verbose("attempting to create hw device '{}'", av_hwdevice_get_type_name(conf->device_type));
+
+			if (conf->device_type == AV_HWDEVICE_TYPE_VULKAN && output_settings_requested.video_hw_device_required && !output_settings_requested.video_hw_device) {
+				log.warn("skipping Vulkan device creation because the required shared device is unavailable");
+				return false;
+			}
 
 			// if (conf->device_type == AV_HWDEVICE_TYPE_VULKAN) {
 			// 	AVBufferRef *hw_dev = av_hwdevice_ctx_alloc(conf->device_type);

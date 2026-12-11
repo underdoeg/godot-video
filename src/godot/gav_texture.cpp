@@ -50,6 +50,11 @@ GAVTexture::~GAVTexture() {
 }
 
 bool GAVTexture::setup(const AvVideoInfo &_info) {
+	if (!main_rd || !conversion_rd) {
+		log.error("Cannot create video texture without an active RenderingDevice");
+		return false;
+	}
+
 	// create the output texture (plane textures will be created on demand)
 	if (info.width == _info.width && info.height == _info.height) {
 		log.verbose("setup: size is already set to ", info.width, "x", info.height);
@@ -495,6 +500,9 @@ void GAVTexture::update_from_vk(const AvVideoFrame &frame) {
 
 void GAVTexture::update(const AvVideoFrame &frame) {
 	MEASURE_N("Texture");
+	if (!main_rd || !conversion_rd) {
+		return;
+	}
 	switch (frame.type) {
 		case VK_BUFFER:
 			update_from_vk(frame);

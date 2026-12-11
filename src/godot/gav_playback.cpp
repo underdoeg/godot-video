@@ -68,8 +68,15 @@ bool GAVPlayback::load(const String &p_path) {
 	settings.output.frame_buffer_size = gav_settings::frame_buffer_size();
 	if (gav_settings::use_vk_decoders()) {
 		settings.output.video_hw_type = AV_HWDEVICE_TYPE_VULKAN;
+		settings.output.video_hw_device_required = true;
 		// attempt to create a hw device that uses the same as the godot rendering
-		settings.output.video_hw_device = av_vk_create_device(texture ? texture->get_conversion_rd() : nullptr);
+		auto *rd = texture ? texture->get_conversion_rd() : nullptr;
+		if (av_vk_video_supported(rd)) {
+			settings.output.video_hw_device = av_vk_create_device(rd);
+		}
+		if (!settings.output.video_hw_device) {
+			log.warn("Vulkan video decoding is unavailable on the active rendering device; falling back to other hardware or software decoding");
+		}
 	}
 	// settings.output.audio_sample_rate = 48000;
 
